@@ -9,11 +9,23 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { formatListResult } from '../common/utils/list-result.util';
 import { CategoryService } from './category.service';
+import { CategoryListQueryDto } from './dto/category-list-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { StoredCategory } from '../database/in-memory.store';
+
+const CATEGORY_SORT_ACCESSORS: Record<
+  string,
+  (c: StoredCategory) => string | number
+> = {
+  name: (c) => c.name,
+  description: (c) => c.description,
+};
 
 @ApiTags('category')
 @Controller('category')
@@ -21,8 +33,9 @@ export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
   @Get()
-  findAll() {
-    return this.categoryService.findAll();
+  findAll(@Query() query: CategoryListQueryDto) {
+    const items = this.categoryService.findAll();
+    return formatListResult(items, query, CATEGORY_SORT_ACCESSORS);
   }
 
   @Get(':id')
