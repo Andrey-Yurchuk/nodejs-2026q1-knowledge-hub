@@ -12,8 +12,20 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { formatListResult } from '../common/utils/list-result.util';
+import { StoredArticle } from '../database/in-memory.store';
 import { ArticleService } from './article.service';
 import { ArticleQueryDto } from './dto/article-query.dto';
+
+const ARTICLE_SORT_ACCESSORS: Record<
+  string,
+  (a: StoredArticle) => string | number
+> = {
+  title: (a) => a.title,
+  status: (a) => a.status,
+  createdAt: (a) => a.createdAt,
+  updatedAt: (a) => a.updatedAt,
+};
 import { CreateArticleDto } from './dto/create-article.dto';
 import { UpdateArticleDto } from './dto/update-article.dto';
 
@@ -24,7 +36,8 @@ export class ArticleController {
 
   @Get()
   findAll(@Query() query: ArticleQueryDto) {
-    return this.articleService.findAll(query);
+    const items = this.articleService.findAll(query);
+    return formatListResult(items, query, ARTICLE_SORT_ACCESSORS);
   }
 
   @Get(':id')
