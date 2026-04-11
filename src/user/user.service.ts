@@ -3,9 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { User } from '@prisma/client';
 import { UserRole } from '../common/enums/user-role.enum';
-import { InMemoryStore, StoredUser } from '../database/in-memory.store';
+import { PrismaService } from '../database/prisma.service';
+import { StoredUser } from '../database/stored-entities';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 
@@ -13,76 +14,64 @@ export type PublicUser = Omit<StoredUser, 'password'>;
 
 @Injectable()
 export class UserService {
-  constructor(private readonly store: InMemoryStore) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  private toPublic(user: StoredUser): PublicUser {
+  private toPublic(user: User): PublicUser {
     return {
       id: user.id,
       login: user.login,
-      role: user.role,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
+      role: user.role as UserRole,
+      createdAt: user.createdAt.getTime(),
+      updatedAt: user.updatedAt.getTime(),
     };
   }
 
-  findAll(): PublicUser[] {
-    return [...this.store.users.values()].map((u) => this.toPublic(u));
+  async findAll(): Promise<PublicUser[]> {
+    const users = await this.prisma.user.findMany({ orderBy: { id: 'asc' } });
+    return users.map((u) => this.toPublic(u));
   }
 
-  findOne(id: string): PublicUser {
-    const user = this.store.users.get(id);
+  async findOne(id: string): Promise<PublicUser> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException();
     }
     return this.toPublic(user);
   }
 
-  create(dto: CreateUserDto): PublicUser {
-    const now = Date.now();
-    const user: StoredUser = {
-      id: randomUUID(),
-      login: dto.login,
-      password: dto.password,
-      role: dto.role ?? UserRole.VIEWER,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.store.users.set(user.id, user);
+  async create(dto: CreateUserDto): Promise<PublicUser> {
+    const user = await this.prisma.user.create({
+      data: {
+        login: dto.login,
+        password: dto.password,
+        role: (dto.role ?? UserRole.VIEWER) as User['role'],
+      },
+    });
     return this.toPublic(user);
   }
 
-  updatePassword(id: string, dto: UpdatePasswordDto): PublicUser {
-    const user = this.store.users.get(id);
+  async updatePassword(id: string, dto: UpdatePasswordDto): Promise<PublicUser> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException();
     }
     if (user.password !== dto.oldPassword) {
       throw new ForbiddenException();
     }
-    user.password = dto.newPassword;
-    user.updatedAt = Date.now();
-    return this.toPublic(user);
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { password: dto.newPassword },
+    });
+    return this.toPublic(updated);
   }
 
-  remove(id: string): void {
-    const user = this.store.users.get(id);
+  async remove(id: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException();
     }
-
-    for (const article of this.store.articles.values()) {
-      if (article.authorId === id) {
-        article.authorId = null;
-        article.updatedAt = Date.now();
-      }
-    }
-
-    for (const [commentId, comment] of this.store.comments.entries()) {
-      if (comment.authorId === id) {
-        this.store.comments.delete(commentId);
-      }
-    }
-
-    this.store.users.delete(id);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.delete({ where: { id } });
+    });
   }
 }
