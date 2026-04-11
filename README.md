@@ -120,3 +120,30 @@ Press <kbd>F5</kbd> to debug. See [VS Code debugging](https://code.visualstudio.
 npm run build
 npm run start:prod
 ```
+
+## Docker (Docker Compose)
+
+1. Copy `.env.example` to `.env` if you have not already (Compose and the app read database-related variables from it).
+
+2. Build and start the API and PostgreSQL:
+
+   ```bash
+   docker-compose up --build
+   ```
+
+   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**.
+
+   - API: **http://localhost:4000/** (port **4000** is fixed inside the Compose file for the `app` service).
+   - Swagger: **http://localhost:4000/doc/**
+
+3. Optional **Adminer** (same Compose network as PostgreSQL; only with the `debug` profile):
+
+   ```bash
+   docker-compose --profile debug up --build
+   ```
+
+   Then open **http://localhost:8080/** (override host port with `ADMINER_PORT` in `.env` if needed). Use server **`db`**, user / password / database from your `POSTGRES_*` variables.
+
+### Published image
+
+Docker Hub: [fantomas88/knowledge-hub](https://hub.docker.com/r/fantomas88/knowledge-hub)
