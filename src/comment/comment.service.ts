@@ -3,52 +3,77 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import { InMemoryStore, StoredComment } from '../database/in-memory.store';
+import { PrismaService } from '../database/prisma.service';
+import { StoredComment } from '../database/stored-entities';
 import { CreateCommentDto } from './dto/create-comment.dto';
 
 @Injectable()
 export class CommentService {
-  constructor(private readonly store: InMemoryStore) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  findByArticleId(articleId: string): StoredComment[] {
-    return [...this.store.comments.values()].filter(
-      (c) => c.articleId === articleId,
-    );
+  private toStored(row: {
+    id: string;
+    content: string;
+    articleId: string;
+    authorId: string | null;
+    createdAt: Date;
+  }): StoredComment {
+    return {
+      id: row.id,
+      content: row.content,
+      articleId: row.articleId,
+      authorId: row.authorId,
+      createdAt: row.createdAt.getTime(),
+    };
   }
 
-  findOne(id: string): StoredComment {
-    const comment = this.store.comments.get(id);
+  async findByArticleId(articleId: string): Promise<StoredComment[]> {
+    const rows = await this.prisma.comment.findMany({
+      where: { articleId },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((c) => this.toStored(c));
+  }
+
+  async findOne(id: string): Promise<StoredComment> {
+    const comment = await this.prisma.comment.findUnique({ where: { id } });
     if (!comment) {
       throw new NotFoundException();
     }
-    return comment;
+    return this.toStored(comment);
   }
 
-  create(dto: CreateCommentDto): StoredComment {
-    if (!this.store.articles.has(dto.articleId)) {
+  async create(dto: CreateCommentDto): Promise<StoredComment> {
+    const article = await this.prisma.article.findUnique({
+      where: { id: dto.articleId },
+    });
+    if (!article) {
       throw new UnprocessableEntityException();
     }
-    if (dto.authorId != null && !this.store.users.has(dto.authorId)) {
-      throw new NotFoundException();
+    if (dto.authorId != null) {
+      const author = await this.prisma.user.findUnique({
+        where: { id: dto.authorId },
+      });
+      if (!author) {
+        throw new NotFoundException();
+      }
     }
 
-    const comment: StoredComment = {
-      id: randomUUID(),
-      content: dto.content,
-      articleId: dto.articleId,
-      authorId: dto.authorId ?? null,
-      createdAt: Date.now(),
-    };
-    this.store.comments.set(comment.id, comment);
-    return comment;
+    const comment = await this.prisma.comment.create({
+      data: {
+        content: dto.content,
+        articleId: dto.articleId,
+        authorId: dto.authorId ?? null,
+      },
+    });
+    return this.toStored(comment);
   }
 
-  remove(id: string): void {
-    const comment = this.store.comments.get(id);
-    if (!comment) {
+  async remove(id: string): Promise<void> {
+    try {
+      await this.prisma.comment.delete({ where: { id } });
+    } catch {
       throw new NotFoundException();
     }
-    this.store.comments.delete(id);
   }
 }
