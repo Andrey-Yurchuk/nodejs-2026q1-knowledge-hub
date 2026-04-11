@@ -13,9 +13,11 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { formatListResult } from '../common/utils/list-result.util';
-import { StoredArticle } from '../database/in-memory.store';
+import { StoredArticle } from '../database/stored-entities';
 import { ArticleService } from './article.service';
 import { ArticleQueryDto } from './dto/article-query.dto';
+import { CreateArticleDto } from './dto/create-article.dto';
+import { UpdateArticleDto } from './dto/update-article.dto';
 
 const ARTICLE_SORT_ACCESSORS: Record<
   string,
@@ -26,8 +28,6 @@ const ARTICLE_SORT_ACCESSORS: Record<
   createdAt: (a) => a.createdAt,
   updatedAt: (a) => a.updatedAt,
 };
-import { CreateArticleDto } from './dto/create-article.dto';
-import { UpdateArticleDto } from './dto/update-article.dto';
 
 @ApiTags('article')
 @Controller('article')
@@ -35,8 +35,8 @@ export class ArticleController {
   constructor(private readonly articleService: ArticleService) {}
 
   @Get()
-  findAll(@Query() query: ArticleQueryDto) {
-    const items = this.articleService.findAll(query);
+  async findAll(@Query() query: ArticleQueryDto) {
+    const items = await this.articleService.findAll(query);
     return formatListResult(items, query, ARTICLE_SORT_ACCESSORS);
   }
 
@@ -61,7 +61,7 @@ export class ArticleController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    this.articleService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.articleService.remove(id);
   }
 }
