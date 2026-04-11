@@ -7,6 +7,7 @@ services:
       - .env
     environment:
       PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-knowledge_hub}:${POSTGRES_PASSWORD:-knowledge_hub}@db:5432/${POSTGRES_DB:-knowledge_hub}?schema=public
     ports:
       - "4000:4000"
     depends_on:
