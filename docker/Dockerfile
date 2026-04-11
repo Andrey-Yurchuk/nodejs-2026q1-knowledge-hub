@@ -8,6 +8,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY nest-cli.json tsconfig.json tsconfig.build.json ./
+COPY prisma ./prisma
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
@@ -29,4 +30,4 @@ USER nestjs
 
 EXPOSE 4000
 
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
