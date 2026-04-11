@@ -1,6 +1,6 @@
 # Knowledge Hub
 
-REST API for the Knowledge Hub platform (Nest.js, in-memory storage for this assignment).
+REST API for the Knowledge Hub platform (Nest.js, **PostgreSQL** via **Prisma**).
 
 ## Prerequisites
 
@@ -34,6 +34,14 @@ cd nodejs-2026q1-knowledge-hub
 2. By default, **`PORT=4000`** is used. The app and the automated tests expect the same port unless you override `PORT` in `.env` (tests load `dotenv` and connect to `localhost` + `PORT`).
 
 3. Do **not** commit `.env` (it is listed in `.gitignore`). Commit only `.env.example` without secrets.
+
+4. **`DATABASE_URL`** — connection string for Prisma (see `.env.example`). Use host **`localhost`** when the API runs on your machine and PostgreSQL is exposed on a host port; use host **`db`** when the API runs inside Docker Compose.
+
+## Database (Prisma)
+
+1. Ensure PostgreSQL is running (for example `docker compose up -d db`).
+2. Apply migrations: `npx prisma migrate deploy` (or `npx prisma migrate dev` while developing).
+3. Optional sample data: `npx prisma db seed`.
 
 ## Installing dependencies
 
