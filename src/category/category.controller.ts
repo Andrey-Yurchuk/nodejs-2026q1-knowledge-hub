@@ -17,7 +17,7 @@ import { CategoryService } from './category.service';
 import { CategoryListQueryDto } from './dto/category-list-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
-import { StoredCategory } from '../database/in-memory.store';
+import { StoredCategory } from '../database/stored-entities';
 
 const CATEGORY_SORT_ACCESSORS: Record<
   string,
@@ -33,8 +33,8 @@ export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
   @Get()
-  findAll(@Query() query: CategoryListQueryDto) {
-    const items = this.categoryService.findAll();
+  async findAll(@Query() query: CategoryListQueryDto) {
+    const items = await this.categoryService.findAll();
     return formatListResult(items, query, CATEGORY_SORT_ACCESSORS);
   }
 
@@ -59,7 +59,7 @@ export class CategoryController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    this.categoryService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.categoryService.remove(id);
   }
 }
