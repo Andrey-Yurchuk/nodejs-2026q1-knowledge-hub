@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ArticleStatus } from '../common/enums/article-status.enum';
 
@@ -35,12 +34,4 @@ export interface StoredComment {
   articleId: string;
   authorId: string | null;
   createdAt: number;
-}
-
-@Injectable()
-export class InMemoryStore {
-  readonly users = new Map<string, StoredUser>();
-  readonly categories = new Map<string, StoredCategory>();
-  readonly articles = new Map<string, StoredArticle>();
-  readonly comments = new Map<string, StoredComment>();
 }

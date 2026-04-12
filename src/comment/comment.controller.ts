@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { formatListResult } from '../common/utils/list-result.util';
-import { StoredComment } from '../database/in-memory.store';
+import { StoredComment } from '../database/stored-entities';
 import { CommentService } from './comment.service';
 import { CommentListQueryDto } from './dto/comment-list-query.dto';
 import { CreateCommentDto } from './dto/create-comment.dto';
@@ -31,9 +31,9 @@ export class CommentController {
   constructor(private readonly commentService: CommentService) {}
 
   @Get()
-  findByArticle(@Query() query: CommentListQueryDto) {
+  async findByArticle(@Query() query: CommentListQueryDto) {
     const { articleId, ...listQuery } = query;
-    const items = this.commentService.findByArticleId(articleId);
+    const items = await this.commentService.findByArticleId(articleId);
     return formatListResult(items, listQuery, COMMENT_SORT_ACCESSORS);
   }
 
@@ -50,7 +50,7 @@ export class CommentController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    this.commentService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.commentService.remove(id);
   }
 }

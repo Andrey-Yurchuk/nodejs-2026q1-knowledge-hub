@@ -32,8 +32,8 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Get()
-  findAll(@Query() query: UserListQueryDto) {
-    const items = this.userService.findAll();
+  async findAll(@Query() query: UserListQueryDto) {
+    const items = await this.userService.findAll();
     return formatListResult(items, query, USER_SORT_ACCESSORS);
   }
 
@@ -58,7 +58,7 @@ export class UserController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    this.userService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.userService.remove(id);
   }
 }

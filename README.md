@@ -1,6 +1,6 @@
 # Knowledge Hub
 
-REST API for the Knowledge Hub platform (Nest.js, in-memory storage for this assignment).
+REST API for the Knowledge Hub platform (Nest.js, **PostgreSQL** via **Prisma**).
 
 ## Prerequisites
 
@@ -34,6 +34,14 @@ cd nodejs-2026q1-knowledge-hub
 2. By default, **`PORT=4000`** is used. The app and the automated tests expect the same port unless you override `PORT` in `.env` (tests load `dotenv` and connect to `localhost` + `PORT`).
 
 3. Do **not** commit `.env` (it is listed in `.gitignore`). Commit only `.env.example` without secrets.
+
+4. **`DATABASE_URL`** — connection string for Prisma (see `.env.example`). Use host **`localhost`** when the API runs on your machine and PostgreSQL is exposed on a host port; use host **`db`** when the API runs inside Docker Compose.
+
+## Database (Prisma)
+
+1. Ensure PostgreSQL is running (for example `docker compose up -d db`).
+2. Apply migrations: `npx prisma migrate deploy` (or `npx prisma migrate dev` while developing).
+3. Optional sample data: `npx prisma db seed`.
 
 ## Installing dependencies
 
@@ -120,3 +128,30 @@ Press <kbd>F5</kbd> to debug. See [VS Code debugging](https://code.visualstudio.
 npm run build
 npm run start:prod
 ```
+
+## Docker (Docker Compose)
+
+1. Copy `.env.example` to `.env` if you have not already (Compose and the app read database-related variables from it).
+
+2. Build and start the API and PostgreSQL:
+
+   ```bash
+   docker-compose up --build
+   ```
+
+   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**.
+
+   - API: **http://localhost:4000/** (port **4000** is fixed inside the Compose file for the `app` service).
+   - Swagger: **http://localhost:4000/doc/**
+
+3. Optional **Adminer** (same Compose network as PostgreSQL; only with the `debug` profile):
+
+   ```bash
+   docker-compose --profile debug up --build
+   ```
+
+   Then open **http://localhost:8080/** (override host port with `ADMINER_PORT` in `.env` if needed). Use server **`db`**, user / password / database from your `POSTGRES_*` variables.
+
+### Published image
+
+Docker Hub: [fantomas88/knowledge-hub](https://hub.docker.com/r/fantomas88/knowledge-hub)

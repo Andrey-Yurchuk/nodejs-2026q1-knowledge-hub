@@ -1,9 +1,9 @@
 import { Global, Module } from '@nestjs/common';
-import { InMemoryStore } from './in-memory.store';
+import { PrismaService } from './prisma.service';
 
 @Global()
 @Module({
-  providers: [InMemoryStore],
-  exports: [InMemoryStore],
+  providers: [PrismaService],
+  exports: [PrismaService],
 })
 export class DatabaseModule {}

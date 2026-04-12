@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  editor
+  viewer
+}
+
+enum ArticleStatus {
+  draft
+  published
+  archived
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  login     String
+  password  String
+  role      UserRole  @default(viewer)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  articles  Article[]
+  comments  Comment[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  description String
+  articles    Article[]
+
+  @@map("categories")
+}
+
+model Tag {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String    @unique
+  articles Article[]
+
+  @@index([name])
+  @@map("tags")
+}
+
+model Article {
+  id         String         @id @default(uuid()) @db.Uuid
+  title      String
+  content    String
+  status     ArticleStatus  @default(draft)
+  authorId   String?        @db.Uuid
+  categoryId String?        @db.Uuid
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  author     User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  category   Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  comments   Comment[]
+  tags       Tag[]
+
+  @@index([status])
+  @@index([categoryId])
+  @@map("articles")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  content   String
+  createdAt DateTime @default(now())
+  articleId String   @db.Uuid
+  authorId  String?  @db.Uuid
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@map("comments")
+}
