@@ -21,7 +21,9 @@ export class CategoryService {
   }
 
   async findAll(): Promise<StoredCategory[]> {
-    const rows = await this.prisma.category.findMany({ orderBy: { id: 'asc' } });
+    const rows = await this.prisma.category.findMany({
+      orderBy: { id: 'asc' },
+    });
     return rows.map((c) => this.toStored(c));
   }
 

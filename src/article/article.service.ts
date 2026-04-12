@@ -13,9 +13,7 @@ export class ArticleService {
 
   private readonly includeTags = { tags: true } as const;
 
-  private toStored(
-    a: Article & { tags: { name: string }[] },
-  ): StoredArticle {
+  private toStored(a: Article & { tags: { name: string }[] }): StoredArticle {
     return {
       id: a.id,
       title: a.title,

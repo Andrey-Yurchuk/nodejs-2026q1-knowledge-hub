@@ -50,7 +50,10 @@ export class UserService {
     return this.toPublic(user);
   }
 
-  async updatePassword(id: string, dto: UpdatePasswordDto): Promise<PublicUser> {
+  async updatePassword(
+    id: string,
+    dto: UpdatePasswordDto,
+  ): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException();
