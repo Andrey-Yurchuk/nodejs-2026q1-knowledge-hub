@@ -1,8 +1,5 @@
-import {
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { NotFoundError } from '../common/errors';
 import { PrismaService } from '../database/prisma.service';
 import { StoredComment } from '../database/stored-entities';
 import { CreateCommentDto } from './dto/create-comment.dto';
@@ -38,7 +35,7 @@ export class CommentService {
   async findOne(id: string): Promise<StoredComment> {
     const comment = await this.prisma.comment.findUnique({ where: { id } });
     if (!comment) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
     return this.toStored(comment);
   }
@@ -55,7 +52,7 @@ export class CommentService {
         where: { id: dto.authorId },
       });
       if (!author) {
-        throw new NotFoundException();
+        throw new NotFoundError();
       }
     }
 
@@ -73,7 +70,7 @@ export class CommentService {
     try {
       await this.prisma.comment.delete({ where: { id } });
     } catch {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
   }
 }

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { NotFoundError } from '../common/errors';
 import { PrismaService } from '../database/prisma.service';
 import { StoredCategory } from '../database/stored-entities';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -30,7 +31,7 @@ export class CategoryService {
   async findOne(id: string): Promise<StoredCategory> {
     const category = await this.prisma.category.findUnique({ where: { id } });
     if (!category) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
     return this.toStored(category);
   }
@@ -50,7 +51,7 @@ export class CategoryService {
       });
       return this.toStored(category);
     } catch {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
   }
 
@@ -58,7 +59,7 @@ export class CategoryService {
     try {
       await this.prisma.category.delete({ where: { id } });
     } catch {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
   }
 }
