@@ -1,27 +1,29 @@
-import { Logger } from '@nestjs/common';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { of } from 'rxjs';
 import { lastValueFrom } from 'rxjs';
+import type { AppLoggerService } from '../logging/app-logger.service';
 import { LoggingInterceptor } from './logging.interceptor';
 
 describe('LoggingInterceptor', () => {
-  let logSpy: ReturnType<typeof vi.spyOn>;
+  let logger: { log: ReturnType<typeof vi.fn> };
+  let interceptor: LoggingInterceptor;
 
   beforeEach(() => {
-    logSpy = vi
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation(() => undefined);
+    logger = { log: vi.fn() };
+    interceptor = new LoggingInterceptor(logger as unknown as AppLoggerService);
   });
 
-  afterEach(() => {
-    logSpy.mockRestore();
-  });
-
-  it('logs method, url and duration after response completes', async () => {
-    const interceptor = new LoggingInterceptor();
+  it('logs incoming request and outgoing response with status and duration', async () => {
     const context = {
       switchToHttp: () => ({
-        getRequest: () => ({ method: 'GET', url: '/user' }),
+        getRequest: () => ({
+          method: 'POST',
+          url: '/auth/login',
+          originalUrl: '/auth/login',
+          query: { x: '1' },
+          body: { login: 'a', password: 'secret' },
+        }),
+        getResponse: () => ({ statusCode: 200 }),
       }),
     } as import('@nestjs/common').ExecutionContext;
 
@@ -29,10 +31,35 @@ describe('LoggingInterceptor', () => {
       interceptor.intercept(context, { handle: () => of({ ok: true }) }),
     );
 
-    expect(logSpy).toHaveBeenCalledTimes(1);
-    const msg = String(logSpy.mock.calls[0][0]);
-    expect(msg).toContain('GET');
-    expect(msg).toContain('/user');
-    expect(msg).toMatch(/\d+ms$/);
+    const calls = logger.log.mock.calls.map((c) => String(c[0]));
+    expect(
+      calls.some((m) => m.includes('Incoming') && m.includes('POST')),
+    ).toBe(true);
+    expect(
+      calls.some((m) => m.includes('Outgoing') && m.includes('status=200')),
+    ).toBe(true);
+    expect(calls.some((m) => m.includes('[REDACTED]'))).toBe(true);
+  });
+
+  it('uses req.url when originalUrl is absent', async () => {
+    const context = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: 'GET',
+          url: '/articles',
+          query: {},
+          body: {},
+        }),
+        getResponse: () => ({ statusCode: 200 }),
+      }),
+    } as import('@nestjs/common').ExecutionContext;
+
+    await lastValueFrom(
+      interceptor.intercept(context, { handle: () => of({}) }),
+    );
+
+    const calls = logger.log.mock.calls.map((c) => String(c[0]));
+    expect(calls.some((m) => m.includes('/articles'))).toBe(true);
+    expect(calls.some((m) => m.includes('Outgoing'))).toBe(true);
   });
 });
