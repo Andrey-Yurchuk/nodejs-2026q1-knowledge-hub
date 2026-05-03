@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { NotFoundError } from '../common/errors';
 import { Article, Prisma } from '@prisma/client';
 import { ArticleStatus } from '../common/enums/article-status.enum';
 import { PrismaService } from '../database/prisma.service';
@@ -56,7 +57,7 @@ export class ArticleService {
       include: this.includeTags,
     });
     if (!article) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
     return this.toStored(article);
   }
@@ -67,7 +68,7 @@ export class ArticleService {
         where: { id: dto.authorId },
       });
       if (!u) {
-        throw new NotFoundException();
+        throw new NotFoundError();
       }
     }
     if (dto.categoryId != null) {
@@ -75,7 +76,7 @@ export class ArticleService {
         where: { id: dto.categoryId },
       });
       if (!c) {
-        throw new NotFoundException();
+        throw new NotFoundError();
       }
     }
 
@@ -101,7 +102,7 @@ export class ArticleService {
   async update(id: string, dto: UpdateArticleDto): Promise<StoredArticle> {
     const existing = await this.prisma.article.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
 
     if (dto.authorId !== undefined && dto.authorId != null) {
@@ -109,7 +110,7 @@ export class ArticleService {
         where: { id: dto.authorId },
       });
       if (!u) {
-        throw new NotFoundException();
+        throw new NotFoundError();
       }
     }
     if (dto.categoryId !== undefined && dto.categoryId != null) {
@@ -117,7 +118,7 @@ export class ArticleService {
         where: { id: dto.categoryId },
       });
       if (!c) {
-        throw new NotFoundException();
+        throw new NotFoundError();
       }
     }
 
@@ -178,7 +179,7 @@ export class ArticleService {
     try {
       await this.prisma.article.delete({ where: { id } });
     } catch {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
   }
 }

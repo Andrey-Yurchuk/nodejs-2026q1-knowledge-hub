@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundError } from '../common/errors';
 import { Test } from '@nestjs/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ArticleStatus } from '../common/enums/article-status.enum';
@@ -111,7 +111,7 @@ describe('ArticleService', () => {
   it('findOne throws when missing', async () => {
     prisma.article.findUnique.mockResolvedValue(null);
     await expect(service.findOne(articleId)).rejects.toBeInstanceOf(
-      NotFoundException,
+      NotFoundError,
     );
   });
 
@@ -124,7 +124,7 @@ describe('ArticleService', () => {
         content: 'y',
         authorId: aid,
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('create throws when categoryId references missing category', async () => {
@@ -136,7 +136,7 @@ describe('ArticleService', () => {
         content: 'y',
         categoryId: cid,
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('create persists article with default draft status', async () => {
@@ -173,7 +173,7 @@ describe('ArticleService', () => {
     prisma.article.findUnique.mockResolvedValue(null);
     await expect(
       service.update(articleId, { title: 'n' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('update throws when new author missing', async () => {
@@ -183,7 +183,7 @@ describe('ArticleService', () => {
       service.update(articleId, {
         authorId: '99999999-9999-4999-8999-999999999999',
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('update clears and reconnects tags when dto.tags provided', async () => {
@@ -253,7 +253,7 @@ describe('ArticleService', () => {
   it('remove throws NotFound when delete fails', async () => {
     prisma.article.delete.mockRejectedValue(new Error('not found'));
     await expect(service.remove(articleId)).rejects.toBeInstanceOf(
-      NotFoundException,
+      NotFoundError,
     );
   });
 
