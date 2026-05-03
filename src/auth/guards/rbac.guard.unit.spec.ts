@@ -69,6 +69,26 @@ describe('RbacGuard', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('forbids editor POST /user', async () => {
+    await expect(
+      exec(guard, {
+        path: '/user',
+        method: 'POST',
+        user: { userId: '1', login: 'e', role: 'editor' },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('forbids editor mutation under /user/:id', async () => {
+    await expect(
+      exec(guard, {
+        path: '/user/11111111-1111-4111-8111-111111111111',
+        method: 'DELETE',
+        user: { userId: '1', login: 'e', role: 'editor' },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('allows admin POST /category', async () => {
     await expect(
       exec(guard, {
@@ -165,10 +185,66 @@ describe('RbacGuard', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('allows moderator POST /comment without editor checks', async () => {
+    await expect(
+      exec(guard, {
+        path: '/comment',
+        method: 'POST',
+        user: { userId: '1', login: 'm', role: 'moderator' },
+        body: { authorId: '22222222-2222-4222-8222-222222222222' },
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it('forbids editor POST /comment when authorId not self', async () => {
+    await expect(
+      exec(guard, {
+        path: '/comment',
+        method: 'POST',
+        user: {
+          userId: '11111111-1111-4111-8111-111111111111',
+          login: 'e',
+          role: 'editor',
+        },
+        body: { authorId: '22222222-2222-4222-8222-222222222222' },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows DELETE /comment without id segment (no-op)', async () => {
+    await expect(
+      exec(guard, {
+        path: '/comment',
+        method: 'DELETE',
+        user: {
+          userId: '11111111-1111-4111-8111-111111111111',
+          login: 'e',
+          role: 'editor',
+        },
+      }),
+    ).resolves.toBe(true);
+    expect(prisma.comment.findUnique).not.toHaveBeenCalled();
+  });
+
   it('forbids editor DELETE /comment/:id when not author', async () => {
     prisma.comment.findUnique.mockResolvedValue({
       authorId: '22222222-2222-4222-8222-222222222222',
     });
+    await expect(
+      exec(guard, {
+        path: '/comment/cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        method: 'DELETE',
+        user: {
+          userId: '11111111-1111-4111-8111-111111111111',
+          login: 'e',
+          role: 'editor',
+        },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('forbids editor DELETE /comment/:id when comment missing', async () => {
+    prisma.comment.findUnique.mockResolvedValue(null);
     await expect(
       exec(guard, {
         path: '/comment/cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -226,5 +302,30 @@ describe('RbacGuard', () => {
         body: { authorId: '22222222-2222-4222-8222-222222222222' },
       }),
     ).resolves.toBe(true);
+  });
+
+  it('allows non-article non-comment mutation when no rule applies', async () => {
+    await expect(
+      exec(guard, {
+        path: '/other',
+        method: 'POST',
+        user: { userId: '1', login: 'e', role: 'editor' },
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it('allows editor PUT /article with path that has no single-id match', async () => {
+    await expect(
+      exec(guard, {
+        path: '/article/extra/segment',
+        method: 'PUT',
+        user: {
+          userId: '11111111-1111-4111-8111-111111111111',
+          login: 'e',
+          role: 'editor',
+        },
+      }),
+    ).resolves.toBe(true);
+    expect(prisma.article.findUnique).not.toHaveBeenCalled();
   });
 });
