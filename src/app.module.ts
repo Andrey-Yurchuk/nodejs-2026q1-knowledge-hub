@@ -9,6 +9,7 @@ import { AppLoggerService } from './common/logging/app-logger.service';
 import { ArticleModule } from './article/article.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoryModule } from './category/category.module';
+import { AiModule } from './ai/ai.module';
 import { CommentModule } from './comment/comment.module';
 import { DatabaseModule } from './database/database.module';
 import { UserModule } from './user/user.module';
@@ -22,6 +23,7 @@ import { UserModule } from './user/user.module';
     UserModule,
     ArticleModule,
     CommentModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [

@@ -53,6 +53,17 @@ async function bootstrap() {
     .setTitle('Knowledge Hub API')
     .setDescription('REST API for Knowledge Hub')
     .setVersion('1.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description:
+          'JWT from POST /auth/login: paste accessToken only (Swagger adds the Bearer prefix).',
+      },
+      'JWT',
+    )
+    .addSecurityRequirements('JWT')
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('doc', app, document);
