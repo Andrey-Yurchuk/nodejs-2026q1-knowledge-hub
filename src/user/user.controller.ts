@@ -14,7 +14,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { formatListResult } from '../common/utils/list-result.util';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UpdatePasswordDto } from './dto/update-password.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 import { UserListQueryDto } from './dto/user-list-query.dto';
 import { UserService, PublicUser } from './user.service';
 
@@ -49,11 +49,11 @@ export class UserController {
   }
 
   @Put(':id')
-  updatePassword(
+  updateUser(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdatePasswordDto,
+    @Body() dto: UpdateUserDto,
   ) {
-    return this.userService.updatePassword(id, dto);
+    return this.userService.updateUser(id, dto);
   }
 
   @Delete(':id')

@@ -1,14 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString } from 'class-validator';
 
-export class UpdatePasswordDto {
+export class LoginDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
-  oldPassword: string;
+  login: string;
 
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
-  newPassword: string;
+  password: string;
 }

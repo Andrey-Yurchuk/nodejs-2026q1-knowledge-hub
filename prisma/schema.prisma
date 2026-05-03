@@ -21,7 +21,7 @@ enum ArticleStatus {
 
 model User {
   id        String    @id @default(uuid()) @db.Uuid
-  login     String
+  login     String    @unique
   password  String
   role      UserRole  @default(viewer)
   createdAt DateTime  @default(now())
@@ -30,6 +30,15 @@ model User {
   comments  Comment[]
 
   @@map("users")
+}
+
+model RevokedRefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("revoked_refresh_tokens")
 }
 
 model Category {
