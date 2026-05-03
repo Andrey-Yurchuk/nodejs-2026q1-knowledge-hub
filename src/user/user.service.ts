@@ -1,11 +1,10 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../common/errors';
 import { UserRole } from '../common/enums/user-role.enum';
 import { PasswordService } from '../auth/password.service';
 import { PrismaService } from '../database/prisma.service';
@@ -40,7 +39,7 @@ export class UserService {
   async findOne(id: string): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
     return this.toPublic(user);
   }
@@ -86,22 +85,22 @@ export class UserService {
     const hasPw = hasOld || hasNew;
 
     if (!hasRole && !hasPw) {
-      throw new BadRequestException('No fields to update');
+      throw new ValidationError('No fields to update');
     }
     if (hasPw && (!hasOld || !hasNew)) {
-      throw new BadRequestException(
+      throw new ValidationError(
         'Both oldPassword and newPassword are required',
       );
     }
     if (hasRole && hasPw) {
-      throw new BadRequestException(
+      throw new ValidationError(
         'Cannot update role and password in the same request',
       );
     }
 
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
 
     if (hasRole) {
@@ -114,7 +113,7 @@ export class UserService {
 
     const ok = await this.passwords.verify(dto.oldPassword!, user.password);
     if (!ok) {
-      throw new ForbiddenException();
+      throw new ForbiddenError();
     }
     const passwordHash = await this.passwords.hash(dto.newPassword!);
     const updated = await this.prisma.user.update({
@@ -127,7 +126,7 @@ export class UserService {
   async remove(id: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException();
+      throw new NotFoundError();
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.user.delete({ where: { id } });

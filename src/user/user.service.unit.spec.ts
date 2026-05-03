@@ -1,9 +1,9 @@
+import { ConflictException } from '@nestjs/common';
 import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../common/errors';
 import { Test } from '@nestjs/testing';
 import { Prisma, User } from '@prisma/client';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -101,7 +101,7 @@ describe('UserService', () => {
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(
       service.findOne('22222222-2222-4222-8222-222222222222'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('findOne returns public user', async () => {
@@ -186,7 +186,7 @@ describe('UserService', () => {
   it('updateUser throws when no fields', async () => {
     await expect(
       service.updateUser('11111111-1111-4111-8111-111111111111', {}),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('updateUser throws when password fields incomplete', async () => {
@@ -194,7 +194,7 @@ describe('UserService', () => {
       service.updateUser('11111111-1111-4111-8111-111111111111', {
         oldPassword: 'a',
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('updateUser throws when role and password together', async () => {
@@ -204,7 +204,7 @@ describe('UserService', () => {
         oldPassword: 'a',
         newPassword: 'b',
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('updateUser throws NotFound when user missing', async () => {
@@ -213,7 +213,7 @@ describe('UserService', () => {
       service.updateUser('11111111-1111-4111-8111-111111111111', {
         role: UserRole.ADMIN,
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('updateUser updates role', async () => {
@@ -238,7 +238,7 @@ describe('UserService', () => {
         oldPassword: 'wrong',
         newPassword: 'new1',
       }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('updateUser updates password when verify ok', async () => {
@@ -261,7 +261,7 @@ describe('UserService', () => {
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(
       service.remove('11111111-1111-4111-8111-111111111111'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('remove deletes user in transaction', async () => {
