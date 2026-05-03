@@ -4,10 +4,16 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { AppLoggerService } from './common/logging/app-logger.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
+  const nestLogger = app.get(AppLoggerService);
+  app.useLogger(nestLogger);
+  app.flushLogs();
+
   app.set('trust proxy', 1);
 
   app.useGlobalPipes(
@@ -17,7 +23,31 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.useGlobalInterceptors(new LoggingInterceptor());
+
+  const shutdown = async (reason: unknown, source: string) => {
+    const stack =
+      reason instanceof Error
+        ? (reason.stack ?? reason.message)
+        : String(reason);
+    nestLogger.error(`${source}: ${stack}`, stack, 'Process');
+    try {
+      await app.close();
+    } catch (e) {
+      nestLogger.error(
+        'Shutdown failed',
+        e instanceof Error ? e.stack : String(e),
+        'Process',
+      );
+    }
+    process.exit(1);
+  };
+
+  process.on('uncaughtException', (err) => {
+    void shutdown(err, 'uncaughtException');
+  });
+  process.on('unhandledRejection', (reason) => {
+    void shutdown(reason, 'unhandledRejection');
+  });
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Knowledge Hub API')
