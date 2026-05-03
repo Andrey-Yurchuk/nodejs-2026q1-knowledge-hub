@@ -3,20 +3,24 @@ import {
   PrismaClient,
   UserRole,
 } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
+
+const SALT_ROUNDS = 10;
 
 async function main() {
   await prisma.comment.deleteMany();
   await prisma.article.deleteMany();
   await prisma.category.deleteMany();
   await prisma.tag.deleteMany();
+  await prisma.revokedRefreshToken.deleteMany();
   await prisma.user.deleteMany();
 
   const admin = await prisma.user.create({
     data: {
       login: 'seed_admin',
-      password: 'seed_admin_pass',
+      password: await bcrypt.hash('seed_admin_pass', SALT_ROUNDS),
       role: UserRole.admin,
     },
   });
@@ -24,7 +28,7 @@ async function main() {
   const editor = await prisma.user.create({
     data: {
       login: 'seed_editor',
-      password: 'seed_editor_pass',
+      password: await bcrypt.hash('seed_editor_pass', SALT_ROUNDS),
       role: UserRole.editor,
     },
   });
