@@ -1,8 +1,8 @@
 import {
-  BadRequestException,
-  ForbiddenException,
-  UnauthorizedException,
-} from '@nestjs/common';
+  ForbiddenError,
+  UnauthorizedError,
+  ValidationError,
+} from '../common/errors';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
@@ -164,7 +164,7 @@ describe('AuthService', () => {
     prisma.$transaction.mockRejectedValue(p2002());
     await expect(
       service.signup({ login: 'dup', password: 'p' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('signup rethrows unexpected errors from transaction', async () => {
@@ -179,7 +179,7 @@ describe('AuthService', () => {
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(
       service.login({ login: 'x', password: 'y' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('login throws when password invalid', async () => {
@@ -190,7 +190,7 @@ describe('AuthService', () => {
     passwords.verify.mockResolvedValue(false);
     await expect(
       service.login({ login: 'u1', password: 'wrong' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('login returns access and refresh tokens', async () => {
@@ -208,11 +208,11 @@ describe('AuthService', () => {
 
   it('refresh throws when token missing', async () => {
     await expect(service.refresh({ refreshToken: '' })).rejects.toBeInstanceOf(
-      UnauthorizedException,
+      UnauthorizedError,
     );
     await expect(
       service.refresh({} as { refreshToken?: string }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it('refresh maps TokenExpiredError from verify to Forbidden', async () => {
@@ -222,7 +222,7 @@ describe('AuthService', () => {
     });
     await expect(
       service.refresh({ refreshToken: 'exp' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh maps JsonWebTokenError from verify to Forbidden', async () => {
@@ -232,7 +232,7 @@ describe('AuthService', () => {
     });
     await expect(
       service.refresh({ refreshToken: 'bad' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh throws when decoded payload has non-numeric exp (invalid token)', async () => {
@@ -245,7 +245,7 @@ describe('AuthService', () => {
     prisma.revokedRefreshToken.findUnique.mockResolvedValue(null);
     await expect(
       service.refresh({ refreshToken: 'any' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh throws when decoded payload missing userId', async () => {
@@ -257,7 +257,7 @@ describe('AuthService', () => {
     prisma.revokedRefreshToken.findUnique.mockResolvedValue(null);
     await expect(
       service.refresh({ refreshToken: 'any' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh throws when token revoked', async () => {
@@ -270,7 +270,7 @@ describe('AuthService', () => {
     prisma.revokedRefreshToken.findUnique.mockResolvedValue({ tokenHash: 'x' });
     await expect(
       service.refresh({ refreshToken: 'tok' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh throws when user missing or login mismatch', async () => {
@@ -284,7 +284,7 @@ describe('AuthService', () => {
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(
       service.refresh({ refreshToken: 'tok' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh throws when stored user login differs from payload', async () => {
@@ -302,7 +302,7 @@ describe('AuthService', () => {
     });
     await expect(
       service.refresh({ refreshToken: 'tok' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refresh succeeds and rotates tokens', async () => {
@@ -324,7 +324,7 @@ describe('AuthService', () => {
 
   it('logout throws when refresh token missing', async () => {
     await expect(service.logout({ refreshToken: '' })).rejects.toBeInstanceOf(
-      UnauthorizedException,
+      UnauthorizedError,
     );
   });
 

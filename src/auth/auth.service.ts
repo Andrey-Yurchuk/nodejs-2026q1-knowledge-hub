@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
 import {
-  BadRequestException,
-  Injectable,
-  UnauthorizedException,
-  ForbiddenException,
-} from '@nestjs/common';
+  ForbiddenError,
+  UnauthorizedError,
+  ValidationError,
+} from '../common/errors';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, User } from '@prisma/client';
@@ -106,7 +106,7 @@ export class AuthService {
         typeof decoded.userId !== 'string' ||
         typeof decoded.exp !== 'number'
       ) {
-        throw new ForbiddenException('Invalid refresh token');
+        throw new ForbiddenError('Invalid refresh token');
       }
       return {
         userId: decoded.userId,
@@ -116,7 +116,7 @@ export class AuthService {
       };
     } catch (e) {
       if (e instanceof TokenExpiredError || e instanceof JsonWebTokenError) {
-        throw new ForbiddenException('Invalid refresh token');
+        throw new ForbiddenError('Invalid refresh token');
       }
       throw e;
     }
@@ -128,7 +128,7 @@ export class AuthService {
       where: { tokenHash: hash },
     });
     if (revoked) {
-      throw new ForbiddenException('Invalid refresh token');
+      throw new ForbiddenError('Invalid refresh token');
     }
   }
 
@@ -151,7 +151,7 @@ export class AuthService {
         e instanceof Prisma.PrismaClientKnownRequestError &&
         e.code === 'P2002'
       ) {
-        throw new BadRequestException('Login is already taken');
+        throw new ValidationError('Login is already taken');
       }
       throw e;
     }
@@ -164,11 +164,11 @@ export class AuthService {
       where: { login: dto.login },
     });
     if (!user) {
-      throw new ForbiddenException('Invalid credentials');
+      throw new ForbiddenError('Invalid credentials');
     }
     const ok = await this.passwords.verify(dto.password, user.password);
     if (!ok) {
-      throw new ForbiddenException('Invalid credentials');
+      throw new ForbiddenError('Invalid credentials');
     }
     return {
       accessToken: this.signAccessToken(user),
@@ -180,7 +180,7 @@ export class AuthService {
     dto: RefreshDto,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     if (dto.refreshToken === undefined || dto.refreshToken === '') {
-      throw new UnauthorizedException('Refresh token is required');
+      throw new UnauthorizedError('Refresh token is required');
     }
     const payload = this.verifyRefreshToken(dto.refreshToken);
     await this.assertRefreshNotRevoked(dto.refreshToken);
@@ -188,7 +188,7 @@ export class AuthService {
       where: { id: payload.userId },
     });
     if (!user || user.login !== payload.login) {
-      throw new ForbiddenException('Invalid refresh token');
+      throw new ForbiddenError('Invalid refresh token');
     }
     return {
       accessToken: this.signAccessToken(user),
@@ -198,7 +198,7 @@ export class AuthService {
 
   async logout(dto: RefreshDto): Promise<{ success: true }> {
     if (dto.refreshToken === undefined || dto.refreshToken === '') {
-      throw new UnauthorizedException('Refresh token is required');
+      throw new UnauthorizedError('Refresh token is required');
     }
     const payload = this.verifyRefreshToken(dto.refreshToken);
     const hash = this.refreshTokenHash(dto.refreshToken);
