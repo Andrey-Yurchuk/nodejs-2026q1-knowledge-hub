@@ -68,6 +68,39 @@ More about OpenAPI: [swagger.io](https://swagger.io/).
 - Send **`Accept: application/json`** for JSON APIs (as in the bundled e2e tests).
 - Explore and try requests from **`/doc`** (Swagger UI).
 
+## Google Gemini AI
+
+AI routes live under **`/ai`** ([Gemini REST](https://ai.google.dev/)). They expect a JWT like the rest of the protected API. Use Swagger **`/doc`** and the **Authorize** dialog (paste **`accessToken`** from **`POST /auth/login`** only; Swagger sends `Bearer`).
+
+### API key
+
+1. In [Google AI Studio](https://aistudio.google.com/) sign in → **Get API key** → create/copy a key.  
+2. Put it in **`.env`** next to **`package.json`** as **`GEMINI_API_KEY=<your key>`**. Do **not** commit **`.env`**; placeholders stay in **`.env.example`**.
+
+### Model
+
+Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback).
+
+### Setup after clone (AI-related `.env`)
+
+After **`cp .env.example .env`**, fill at least **`GEMINI_API_KEY`**. Names and defaults match the assignment: **`GEMINI_API_BASE_URL`**, **`GEMINI_MODEL`**, **`AI_RATE_LIMIT_RPM`**, **`AI_CACHE_TTL_SEC`**. Configure DB (`DATABASE_URL`) as elsewhere in this README.
+
+Run the stack (e.g. **`npm install`**, Postgres + **`npm run start:dev`** or **`docker compose up --build`**). Open **`http://localhost:4000/doc/`**, authorize, then invoke **`POST /ai/articles/{articleId}/summarize`** (etc.) — use an **`articleId`** from **`GET /article`**.
+
+Example **`curl`** for summarize:
+
+```bash
+curl -sS -X POST "http://localhost:4000/ai/articles/$ARTICLE_ID/summarize" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"maxLength":"short"}'
+```
+
+### Known limitations
+
+**Free-tier quotas** and **latency** depend on Google. **Regional availability** follows Google’s terms. Summarize/translate **cache** and in-process **usage** metrics reset when the Node process restarts.
+
 ## Testing
 
 End-to-end tests use **Supertest** against a **running** server on the configured port.

@@ -6,6 +6,9 @@ const SENSITIVE_KEYS = new Set([
   'accesstoken',
   'authorization',
   'token',
+  'apikey',
+  'gemini_api_key',
+  'x-goog-api-key',
 ]);
 
 const REDACTED = '[REDACTED]';
