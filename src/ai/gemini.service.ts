@@ -2,7 +2,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com';
-const DEFAULT_MODEL = 'gemini-2.0-flash';
+const DEFAULT_MODEL = 'gemini-2.5-flash';
 const MAX_RETRIES = 3;
 const HTTP_TIMEOUT_MS = 55_000;
 
@@ -54,7 +54,6 @@ class GeminiRetryNeeded extends Error {
 export class GeminiService {
   constructor(private readonly config: ConfigService) {}
 
-  /** Одна реплика пользователя → generateContent */
   generateWithContents(
     userText: string,
     systemInstruction?: string,
@@ -65,7 +64,6 @@ export class GeminiService {
     );
   }
 
-  /** Цепочка user/model как в Gemini multi-turn REST. Ключ только в URL. */
   async generateWithConversation(
     contents: GeminiConversationTurn[],
     systemInstruction?: string,
