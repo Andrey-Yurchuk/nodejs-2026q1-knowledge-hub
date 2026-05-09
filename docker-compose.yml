@@ -8,10 +8,15 @@ services:
     environment:
       PORT: 4000
       DATABASE_URL: "postgresql://${POSTGRES_USER:-knowledge_hub}:${POSTGRES_PASSWORD:-knowledge_hub}@db:5432/${POSTGRES_DB:-knowledge_hub}?schema=public&connection_limit=5"
+      RAG_VECTOR_DB_URL: ${RAG_VECTOR_DB_URL:-http://vectordb:6333}
+      RAG_VECTOR_DB_PROVIDER: ${RAG_VECTOR_DB_PROVIDER:-qdrant}
+      RAG_VECTOR_COLLECTION: ${RAG_VECTOR_COLLECTION:-knowledge_hub_articles}
     ports:
       - "4000:4000"
     depends_on:
       db:
+        condition: service_healthy
+      vectordb:
         condition: service_healthy
     networks:
       - knowledge-hub
@@ -43,6 +48,26 @@ services:
       retries: 5
       start_period: 10s
 
+  vectordb:
+    image: qdrant/qdrant:v1.18.0
+    ports:
+      - "${QDRANT_PUBLISH_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - knowledge-hub
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bash -c ''exec 3<>/dev/tcp/127.0.0.1/6333 && printf "GET /healthz HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200''',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   adminer:
     image: adminer:latest
     profiles:
@@ -62,3 +87,4 @@ networks:
 
 volumes:
   postgres_data:
+  qdrant_data:
