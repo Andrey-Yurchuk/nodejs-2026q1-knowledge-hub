@@ -64,6 +64,7 @@ async function bootstrap() {
       'JWT',
     )
     .addSecurityRequirements('JWT')
+    .addTag('ai-rag', 'RAG: semantic index, search, and chat over articles (Gemini + Qdrant)')
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('doc', app, document);

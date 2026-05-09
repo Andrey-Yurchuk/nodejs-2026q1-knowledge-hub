@@ -144,6 +144,10 @@ export class RagVectorStoreService {
     return out;
   }
 
+  getCollectionName(): string {
+    return this.collection;
+  }
+
   private async ensureCollection(): Promise<void> {
     if (this.collectionReady) {
       return;
