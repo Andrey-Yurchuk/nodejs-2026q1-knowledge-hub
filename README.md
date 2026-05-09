@@ -103,7 +103,43 @@ curl -sS -X POST "http://localhost:4000/ai/articles/$ARTICLE_ID/summarize" \
 
 ### Known limitations
 
-**Free-tier quotas** and **latency** depend on Google. **Regional availability** follows Google’s terms. Summarize/translate **cache** and in-process **usage** metrics reset when the Node process restarts.
+**Gemini (all `/ai` routes):** **Free-tier quotas** and **latency** depend on Google. **Regional availability** follows Google’s terms. Summarize/translate **cache** and in-process **usage** metrics reset when the Node process restarts.
+
+**RAG (`/ai/rag`):** Chat history is **in-memory** only (limit **`RAG_CONVERSATION_MAX_MESSAGES`**); a process restart clears it. **Indexing time** grows with the number of articles and chunks. Changing **`GEMINI_EMBEDDING_MODEL`**, **`RAG_CHUNK_POINT_NAMESPACE`**, or vector size may require a **full reindex** and/or a new **`RAG_VECTOR_COLLECTION`**. When the API runs **inside Docker Compose**, set **`RAG_VECTOR_DB_URL=http://vectordb:6333`** in **`.env`** (inside the container, **`localhost`** is not the host machine).
+
+## RAG runbook (after clone)
+
+This matches the course RAG assignment: **Gemini** (generate + embeddings) + **Qdrant** in the same Compose file as the app.
+
+1. **`.env`** — copy from **`.env.example`**, set **`GEMINI_API_KEY`**, a real UUID for **`RAG_CHUNK_POINT_NAMESPACE`**, and (for Compose) **`RAG_VECTOR_DB_URL=http://vectordb:6333`**. Adjust **`DATABASE_URL`** for host vs container as in [Environment variables](#environment-variables).
+
+2. **Start stack** — [Docker (Docker Compose)](#docker-docker-compose): `docker-compose up --build`.
+
+3. **Database** — with containers up, for example:
+
+   ```bash
+   docker-compose exec app npx prisma migrate deploy
+   docker-compose exec app npx prisma db seed
+   ```
+
+4. **JWT** — `POST /auth/login` (after seed, e.g. **`seed_admin`** / **`seed_admin_pass`** from **`prisma/seed.ts`**). Copy **`accessToken`**, use **Authorize** in Swagger, or export **`ACCESS_TOKEN`** for **`curl`**.
+
+5. **Build index** then **try RAG** (Swagger tag **`ai-rag`** or **`curl`**):
+
+   ```bash
+   curl -sS -X POST "http://localhost:4000/ai/rag/index" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" -d '{"onlyPublished":true}'
+
+   curl -sS -X POST "http://localhost:4000/ai/rag/search" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" -d '{"query":"Nest","limit":5}'
+
+   curl -sS -X POST "http://localhost:4000/ai/rag/chat" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" \
+     -d '{"question":"What does the knowledge base say about Nest?"}'
+   ```
 
 ## Testing
 
@@ -170,16 +206,19 @@ npm run start:prod
 
 1. Copy `.env.example` to `.env` if you have not already (Compose and the app read database-related variables from it).
 
-2. Build and start the API and PostgreSQL:
+2. Build and start the **API**, **PostgreSQL**, and **Qdrant** (service **`vectordb`**, image **qdrant/qdrant**):
 
    ```bash
    docker-compose up --build
    ```
 
-   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**.
+   Compose gives Qdrant a **persistent volume**, **healthcheck**, and **`app`** waits for **`db`** and **`vectordb`** to be healthy before starting.
+
+   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**. If **6333** is taken, set **`QDRANT_PUBLISH_PORT`**.
 
    - API: **http://localhost:4000/** (port **4000** is fixed inside the Compose file for the `app` service).
    - Swagger: **http://localhost:4000/doc/**
+   - Qdrant dashboard (host browser): **http://localhost:${QDRANT_PUBLISH_PORT:-6333}/dashboard**
 
 3. Optional **Adminer** (same Compose network as PostgreSQL; only with the `debug` profile):
 
