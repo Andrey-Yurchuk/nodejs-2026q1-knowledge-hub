@@ -17,6 +17,7 @@ import { GeminiService } from './gemini.service';
     AiArticleLoader,
     AiRateLimitMiddleware,
   ],
+  exports: [GeminiService],
 })
 export class AiModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

@@ -5,18 +5,21 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { AppLoggerService } from './common/logging/app-logger.service';
+import { LoggingModule } from './common/logging/logging.module';
 import { ArticleModule } from './article/article.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoryModule } from './category/category.module';
 import { AiModule } from './ai/ai.module';
 import { CommentModule } from './comment/comment.module';
+import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { RagModule } from './rag/rag.module';
 import { UserModule } from './user/user.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    LoggingModule,
     DatabaseModule,
     AuthModule,
     CategoryModule,
@@ -24,11 +27,11 @@ import { UserModule } from './user/user.module';
     ArticleModule,
     CommentModule,
     AiModule,
+    RagModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
-    AppLoggerService,
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   ],

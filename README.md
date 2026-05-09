@@ -79,11 +79,15 @@ AI routes live under **`/ai`** ([Gemini REST](https://ai.google.dev/)). They exp
 
 ### Model
 
-Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback).
+Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback). For RAG embeddings use **`GEMINI_EMBEDDING_MODEL`** (default **`gemini-embedding-001`** in **`.env.example`**; the API uses **`output_dimensionality` 768** to match the Qdrant collection size).
+
+### RAG vector ids (`RAG_CHUNK_POINT_NAMESPACE`)
+
+Qdrant point ids for each article chunk are **UUID v5** values built from the article id, chunk index, and the **namespace UUID** in **`RAG_CHUNK_POINT_NAMESPACE`**. This variable is **required** in **`.env`**: copy the line from **`.env.example`** and replace the **`<00000000-0000-0000-0000-000000000000>`** placeholder with a **valid UUID** (unless you intentionally change indexing). It must be a **valid UUID**; the app validates it at startup. Changing it changes all derived point ids, so do **not** change it for an existing collection unless you plan a **full reindex** or use a **new** **`RAG_VECTOR_COLLECTION`**.
 
 ### Setup after clone (AI-related `.env`)
 
-After **`cp .env.example .env`**, fill at least **`GEMINI_API_KEY`**. Names and defaults match the assignment: **`GEMINI_API_BASE_URL`**, **`GEMINI_MODEL`**, **`AI_RATE_LIMIT_RPM`**, **`AI_CACHE_TTL_SEC`**. Configure DB (`DATABASE_URL`) as elsewhere in this README.
+After **`cp .env.example .env`**, fill at least **`GEMINI_API_KEY`**. Names and defaults include **`GEMINI_API_BASE_URL`**, **`GEMINI_MODEL`** (this repo defaults to **`gemini-2.5-flash`**), **`GEMINI_EMBEDDING_MODEL`**, **`AI_RATE_LIMIT_RPM`**, **`AI_CACHE_TTL_SEC`**, and **`RAG_*`** for the RAG layer (including **`RAG_CHUNK_POINT_NAMESPACE`** — see the previous subsection). Configure DB (`DATABASE_URL`) as elsewhere in this README; for **`RAG_VECTOR_DB_URL`**, use **`http://vectordb:6333`** when the Nest app runs inside Compose, or **`http://localhost:<QDRANT_PUBLISH_PORT>`** when the app runs on the host and Qdrant is published from Docker.
 
 Run the stack (e.g. **`npm install`**, Postgres + **`npm run start:dev`** or **`docker compose up --build`**). Open **`http://localhost:4000/doc/`**, authorize, then invoke **`POST /ai/articles/{articleId}/summarize`** (etc.) — use an **`articleId`** from **`GET /article`**.
 
@@ -99,7 +103,43 @@ curl -sS -X POST "http://localhost:4000/ai/articles/$ARTICLE_ID/summarize" \
 
 ### Known limitations
 
-**Free-tier quotas** and **latency** depend on Google. **Regional availability** follows Google’s terms. Summarize/translate **cache** and in-process **usage** metrics reset when the Node process restarts.
+**Gemini (all `/ai` routes):** **Free-tier quotas** and **latency** depend on Google. **Regional availability** follows Google’s terms. Summarize/translate **cache** and in-process **usage** metrics reset when the Node process restarts.
+
+**RAG (`/ai/rag`):** Chat history is **in-memory** only (limit **`RAG_CONVERSATION_MAX_MESSAGES`**); a process restart clears it. **Indexing time** grows with the number of articles and chunks. Changing **`GEMINI_EMBEDDING_MODEL`**, **`RAG_CHUNK_POINT_NAMESPACE`**, or vector size may require a **full reindex** and/or a new **`RAG_VECTOR_COLLECTION`**. When the API runs **inside Docker Compose**, set **`RAG_VECTOR_DB_URL=http://vectordb:6333`** in **`.env`** (inside the container, **`localhost`** is not the host machine).
+
+## RAG runbook (after clone)
+
+This matches the course RAG assignment: **Gemini** (generate + embeddings) + **Qdrant** in the same Compose file as the app.
+
+1. **`.env`** — copy from **`.env.example`**, set **`GEMINI_API_KEY`**, a real UUID for **`RAG_CHUNK_POINT_NAMESPACE`**, and (for Compose) **`RAG_VECTOR_DB_URL=http://vectordb:6333`**. Adjust **`DATABASE_URL`** for host vs container as in [Environment variables](#environment-variables).
+
+2. **Start stack** — [Docker (Docker Compose)](#docker-docker-compose): `docker-compose up --build`.
+
+3. **Database** — with containers up, for example:
+
+   ```bash
+   docker-compose exec app npx prisma migrate deploy
+   docker-compose exec app npx prisma db seed
+   ```
+
+4. **JWT** — `POST /auth/login` (after seed, e.g. **`seed_admin`** / **`seed_admin_pass`** from **`prisma/seed.ts`**). Copy **`accessToken`**, use **Authorize** in Swagger, or export **`ACCESS_TOKEN`** for **`curl`**.
+
+5. **Build index** then **try RAG** (Swagger tag **`ai-rag`** or **`curl`**):
+
+   ```bash
+   curl -sS -X POST "http://localhost:4000/ai/rag/index" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" -d '{"onlyPublished":true}'
+
+   curl -sS -X POST "http://localhost:4000/ai/rag/search" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" -d '{"query":"Nest","limit":5}'
+
+   curl -sS -X POST "http://localhost:4000/ai/rag/chat" \
+     -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -H "Accept: application/json" \
+     -d '{"question":"What does the knowledge base say about Nest?"}'
+   ```
 
 ## Testing
 
@@ -166,16 +206,19 @@ npm run start:prod
 
 1. Copy `.env.example` to `.env` if you have not already (Compose and the app read database-related variables from it).
 
-2. Build and start the API and PostgreSQL:
+2. Build and start the **API**, **PostgreSQL**, and **Qdrant** (service **`vectordb`**, image **qdrant/qdrant**):
 
    ```bash
    docker-compose up --build
    ```
 
-   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**.
+   Compose gives Qdrant a **persistent volume**, **healthcheck**, and **`app`** waits for **`db`** and **`vectordb`** to be healthy before starting.
+
+   If **port 5432** on your machine is already used by another PostgreSQL instance, set **`POSTGRES_PUBLISH_PORT`** in `.env` (for example `5433`) so Compose maps that host port to the database container’s **5432**. If **6333** is taken, set **`QDRANT_PUBLISH_PORT`**.
 
    - API: **http://localhost:4000/** (port **4000** is fixed inside the Compose file for the `app` service).
    - Swagger: **http://localhost:4000/doc/**
+   - Qdrant dashboard (host browser): **http://localhost:${QDRANT_PUBLISH_PORT:-6333}/dashboard**
 
 3. Optional **Adminer** (same Compose network as PostgreSQL; only with the `debug` profile):
 

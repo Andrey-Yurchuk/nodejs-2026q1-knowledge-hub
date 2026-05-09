@@ -1,10 +1,15 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AppLoggerService } from '../common/logging/app-logger.service';
+import { GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY } from '../rag/embedding-vector-size';
 
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com';
 const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_EMBEDDING_MODEL = 'gemini-embedding-001';
 const MAX_RETRIES = 3;
 const HTTP_TIMEOUT_MS = 55_000;
+/** Gemini batch embed API limit per request */
+const EMBED_BATCH_MAX = 100;
 
 type GeminiErrorBody = {
   error?: {
@@ -43,6 +48,17 @@ export type GeminiConversationTurn = {
   parts: Array<{ text: string }>;
 };
 
+export type GeminiEmbedTaskType =
+  | 'RETRIEVAL_DOCUMENT'
+  | 'RETRIEVAL_QUERY'
+  | 'SEMANTIC_SIMILARITY'
+  | 'CLASSIFICATION'
+  | 'CLUSTERING';
+
+type GeminiBatchEmbedResponse = GeminiErrorBody & {
+  embeddings?: Array<{ values?: number[] }>;
+};
+
 class GeminiRetryNeeded extends Error {
   constructor() {
     super('GeminiRetryNeeded');
@@ -52,7 +68,21 @@ class GeminiRetryNeeded extends Error {
 
 @Injectable()
 export class GeminiService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly appLog?: AppLoggerService,
+  ) {}
+
+  private warnIntegration(message: string, err?: unknown): void {
+    const extra =
+      err instanceof Error
+        ? err.message
+        : err !== undefined && err !== null
+          ? String(err)
+          : '';
+    const text = extra ? `${message}: ${extra}` : message;
+    this.appLog?.warn(text, 'GeminiService');
+  }
 
   generateWithContents(
     userText: string,
@@ -138,6 +168,10 @@ export class GeminiService {
           continue;
         }
 
+        this.warnIntegration(
+          'Gemini generateContent unreachable after retries',
+          e,
+        );
         throw new HttpException(
           {
             statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -185,11 +219,11 @@ export class GeminiService {
     }
 
     if (json.error) {
-      GeminiService.mapJsonErrorThrowOrRetryNeeded(res.status, json);
+      GeminiService.mapJsonErrorThrowOrRetryNeeded(res.status, json as GeminiErrorBody);
     }
 
     if (!res.ok) {
-      GeminiService.mapHttpStatusThrowOrRetryNeeded(res.status, json);
+      GeminiService.mapHttpStatusThrowOrRetryNeeded(res.status, json as GeminiErrorBody);
     }
 
     const finish = json.candidates?.[0]?.finishReason;
@@ -223,9 +257,200 @@ export class GeminiService {
     };
   }
 
+  async embedTexts(
+    texts: string[],
+    options?: { taskType?: GeminiEmbedTaskType },
+  ): Promise<number[][]> {
+    const normalized = texts.map((t) => t.trim()).filter((t) => t.length > 0);
+    if (!normalized.length) {
+      return [];
+    }
+
+    const apiKey = this.config.get<string>('GEMINI_API_KEY')?.trim();
+    const baseRaw =
+      this.config.get<string>('GEMINI_API_BASE_URL')?.trim() ?? DEFAULT_BASE;
+    const base = baseRaw.replace(/\/+$/, '');
+    const modelRaw =
+      this.config
+        .get<string>('GEMINI_EMBEDDING_MODEL')
+        ?.trim() ?? DEFAULT_EMBEDDING_MODEL;
+
+    if (!apiKey) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+          message: 'GEMINI_API_KEY is not configured',
+          error: 'Internal Server Error',
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    const modelResource = modelRaw.startsWith('models/')
+      ? modelRaw
+      : `models/${modelRaw}`;
+    const path = `/v1beta/models/${encodeURIComponent(modelRaw)}:batchEmbedContents`;
+    const url = `${base}${path}?${new URLSearchParams({ key: apiKey }).toString()}`;
+
+    const taskType = options?.taskType;
+    const out: number[][] = [];
+
+    for (let i = 0; i < normalized.length; i += EMBED_BATCH_MAX) {
+      const slice = normalized.slice(i, i + EMBED_BATCH_MAX);
+      const supportsTaskType =
+        GeminiService.embeddingBatchSupportsTaskType(modelRaw);
+      const requests = slice.map((text) => {
+        const req: Record<string, unknown> = {
+          model: modelResource,
+          content: { parts: [{ text }] },
+          output_dimensionality: GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY,
+        };
+        if (supportsTaskType && taskType) {
+          req.task_type = taskType;
+        }
+        return req;
+      });
+      const bodyStr = JSON.stringify({ requests });
+
+      let batch: number[][] | undefined;
+      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          batch = await this.runOneEmbeddingBatchAttempt(url, bodyStr);
+          break;
+        } catch (e) {
+          if (e instanceof HttpException) {
+            throw e;
+          }
+          const retryDueToUpstream = e instanceof GeminiRetryNeeded;
+          let retryDueToNetwork = false;
+          if (
+            !(e instanceof HttpException) &&
+            !retryDueToUpstream &&
+            attempt < MAX_RETRIES
+          ) {
+            retryDueToNetwork =
+              GeminiService.isLikelyTransientNetwork(e) ||
+              GeminiService.isAbortError(e);
+          }
+          if (
+            attempt < MAX_RETRIES &&
+            (retryDueToUpstream || retryDueToNetwork)
+          ) {
+            await this.delay(250 * 2 ** attempt);
+            continue;
+          }
+          this.warnIntegration(
+            'Gemini batchEmbedContents unreachable after retries',
+            e,
+          );
+          throw new HttpException(
+            {
+              statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+              message: 'Gemini is temporarily unreachable. Please retry later.',
+              error: 'Service Unavailable',
+            },
+            HttpStatus.SERVICE_UNAVAILABLE,
+          );
+        }
+      }
+      if (!batch) {
+        this.warnIntegration('Gemini embedding: empty batch after retries');
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+            message: 'Gemini embedding request failed.',
+            error: 'Service Unavailable',
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      if (batch.length !== slice.length) {
+        this.warnIntegration('Gemini embedding: incomplete batch');
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+            message: 'Gemini returned an incomplete embedding batch.',
+            error: 'Service Unavailable',
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      out.push(...batch);
+    }
+
+    return out;
+  }
+
+  private async runOneEmbeddingBatchAttempt(
+    url: string,
+    bodyStr: string,
+  ): Promise<number[][]> {
+    const controller = AbortSignal.timeout(HTTP_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyStr,
+        signal: controller,
+      });
+    } catch {
+      throw new GeminiRetryNeeded();
+    }
+
+    let json: GeminiBatchEmbedResponse;
+    try {
+      json = (await res.json()) as GeminiBatchEmbedResponse;
+    } catch {
+      if (res.status >= 500 && res.status !== 599) {
+        throw new GeminiRetryNeeded();
+      }
+      this.warnIntegration('Gemini embedding: unreadable JSON response');
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+          message: 'Unreadable Gemini response.',
+          error: 'Service Unavailable',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    if (json.error) {
+      GeminiService.mapJsonErrorThrowOrRetryNeeded(res.status, json);
+    }
+
+    if (!res.ok) {
+      GeminiService.mapHttpStatusThrowOrRetryNeeded(res.status, json);
+    }
+
+    const embeddings = json.embeddings ?? [];
+    const vectors: number[][] = [];
+    for (const emb of embeddings) {
+      const values = emb.values;
+      if (!values?.length) {
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+            message: 'Gemini returned an empty embedding vector.',
+            error: 'Service Unavailable',
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      vectors.push(values);
+    }
+    return vectors;
+  }
+
+  private static embeddingBatchSupportsTaskType(modelRaw: string): boolean {
+    const id = modelRaw.replace(/^models\//, '').trim().toLowerCase();
+    return !id.startsWith('gemini-embedding-2');
+  }
+
   private static mapJsonErrorThrowOrRetryNeeded(
     status: number,
-    json: GeminiGenerateResponse,
+    json: GeminiErrorBody,
   ): never {
     const codeEnum = json.error?.status ?? '';
     if (codeEnum === 'RESOURCE_EXHAUSTED' || codeEnum === 'UNAVAILABLE') {
@@ -247,7 +472,7 @@ export class GeminiService {
 
   private static mapHttpStatusThrowOrRetryNeeded(
     status: number,
-    json: GeminiGenerateResponse,
+    json: GeminiErrorBody,
   ): never {
     if (status === 429 || status >= 500 || status === 408 || status === 503) {
       throw new GeminiRetryNeeded();
