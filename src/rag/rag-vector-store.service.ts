@@ -1,8 +1,39 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { QdrantClient } from '@qdrant/js-client-rest';
+import type { Schemas } from '@qdrant/js-client-rest';
 import { AppLoggerService } from '../common/logging/app-logger.service';
 import { buildQdrantRagFilter, type RagVectorSearchFilter } from './build-qdrant-rag-filter';
+
+function conditionsFromMust(
+  must: Schemas['Filter']['must'],
+): Schemas['Condition'][] {
+  if (must == null) {
+    return [];
+  }
+  return Array.isArray(must) ? must : [must];
+}
+
+function mergeArticleIdAllowlist(
+  base: Schemas['Filter'] | undefined,
+  allowlist: string[] | undefined,
+): Schemas['Filter'] | undefined {
+  if (!allowlist?.length) {
+    return base;
+  }
+
+  const scoped: Schemas['Filter'] = {
+    should: allowlist.map((id) => ({
+      key: 'articleId',
+      match: { value: id },
+    })),
+  };
+  const must: Schemas['Condition'][] = [
+    ...conditionsFromMust(base?.must),
+    scoped,
+  ];
+  return { must };
+}
 import { embeddingVectorSizeFromModel } from './embedding-vector-size';
 import { ragChunkPointId } from './rag-point-id';
 
@@ -107,9 +138,13 @@ export class RagVectorStoreService {
     queryVector: number[],
     limit: number,
     filter?: RagVectorSearchFilter,
+    articleIdAllowlist?: string[],
   ): Promise<RagVectorHit[]> {
     await this.ensureCollection();
-    const qf = buildQdrantRagFilter(filter);
+    const qf = mergeArticleIdAllowlist(
+      buildQdrantRagFilter(filter),
+      articleIdAllowlist,
+    );
     const results = await this.wrap503('Qdrant search failed.', () =>
       this.client.search(this.collection, {
         vector: queryVector,

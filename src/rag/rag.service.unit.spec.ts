@@ -7,6 +7,7 @@ import { NotFoundError } from '../common/errors';
 import { PrismaService } from '../database/prisma.service';
 import { RagChunkingService } from './rag-chunking.service';
 import { RagConversationService } from './rag-conversation.service';
+import { RagLexicalArticlesService } from './rag-lexical-articles.service';
 import { RagService } from './rag.service';
 import { RagVectorStoreService } from './rag-vector-store.service';
 
@@ -39,10 +40,12 @@ describe('RagService', () => {
     search: ReturnType<typeof vi.fn>;
     getCollectionName: ReturnType<typeof vi.fn>;
   };
+  let lexical: { searchArticleIds: ReturnType<typeof vi.fn> };
 
   const configStub = {
     get: (key: string) => {
       if (key === 'RAG_CONVERSATION_MAX_MESSAGES') return '50';
+      if (key === 'RAG_RERANK_LEXICAL_WEIGHT') return '0.35';
       return undefined;
     },
   };
@@ -60,6 +63,7 @@ describe('RagService', () => {
       search: vi.fn(),
       getCollectionName: vi.fn().mockReturnValue('knowledge_hub_articles'),
     };
+    lexical = { searchArticleIds: vi.fn().mockResolvedValue([]) };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -70,6 +74,7 @@ describe('RagService', () => {
         { provide: GeminiService, useValue: gemini },
         { provide: RagChunkingService, useValue: chunking },
         { provide: RagVectorStoreService, useValue: vectors },
+        { provide: RagLexicalArticlesService, useValue: lexical },
       ],
     }).compile();
 
@@ -115,6 +120,18 @@ describe('RagService', () => {
     expect(vectors.upsertArticleChunks).not.toHaveBeenCalled();
   });
 
+  it('index applies updatedAfter on article query', async () => {
+    prisma.article.findMany.mockResolvedValue([]);
+    await service.index({ updatedAfter: '2026-01-01T00:00:00.000Z' });
+    expect(prisma.article.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          updatedAt: { gte: new Date('2026-01-01T00:00:00.000Z') },
+        }),
+      }),
+    );
+  });
+
   it('index with onlyPublished false does not filter by status', async () => {
     prisma.article.findMany.mockResolvedValue([]);
     await service.index({ onlyPublished: false });
@@ -149,7 +166,7 @@ describe('RagService', () => {
     expect(gemini.embedTexts).toHaveBeenCalledWith(['hello'], {
       taskType: 'RETRIEVAL_QUERY',
     });
-    expect(vectors.search).toHaveBeenCalledWith(qVec, 10, {
+    expect(vectors.search).toHaveBeenCalledWith(qVec, 40, {
       articleStatus: 'published',
       categoryId,
       tags: [tagId],
@@ -160,6 +177,38 @@ describe('RagService', () => {
       chunk: 'hit',
       similarity: 0.88,
     });
+  });
+
+  it('search runs lexical FTS then a second vector search scoped to matched article ids', async () => {
+    const qVec = [1, 0, 0];
+    gemini.embedTexts.mockResolvedValue([qVec]);
+    lexical.searchArticleIds.mockResolvedValue([{ articleId, rank: 0.1 }]);
+    vectors.search
+      .mockResolvedValueOnce([
+        {
+          score: 0.5,
+          articleId,
+          articleTitle: 'Title',
+          chunk: 'alpha',
+          chunkIndex: 0,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          score: 0.55,
+          articleId,
+          articleTitle: 'Title',
+          chunk: 'beta',
+          chunkIndex: 1,
+        },
+      ]);
+
+    await service.search({ query: 'beta', limit: 5 });
+
+    expect(lexical.searchArticleIds).toHaveBeenCalledWith('beta', 25, {});
+    expect(vectors.search).toHaveBeenCalledTimes(2);
+    expect(vectors.search).toHaveBeenNthCalledWith(1, qVec, 25, undefined);
+    expect(vectors.search).toHaveBeenNthCalledWith(2, qVec, 20, undefined, [articleId]);
   });
 
   it('chat searches top chunks, generates answer, and stores turns', async () => {
@@ -178,7 +227,7 @@ describe('RagService', () => {
 
     const out = await service.chat({ question: 'What is X?' });
 
-    expect(vectors.search).toHaveBeenCalledWith(qVec, 5);
+    expect(vectors.search).toHaveBeenCalledWith(qVec, 25, undefined);
     expect(gemini.generateWithContents).toHaveBeenCalled();
     expect(out.answer).toBe('Grounded reply');
     expect(out.sources).toEqual([

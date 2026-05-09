@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ArticleStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { GeminiService } from '../ai/gemini.service';
@@ -8,21 +9,34 @@ import type { RagVectorSearchFilter } from './build-qdrant-rag-filter';
 import type { RagIndexDto } from './dto/rag-index.dto';
 import type { RagChatDto } from './dto/rag-chat.dto';
 import type { RagSearchDto } from './dto/rag-search.dto';
+import type { LexicalArticleFilter } from './rag-lexical-articles.service';
+import { RagLexicalArticlesService } from './rag-lexical-articles.service';
 import { RagChunkingService } from './rag-chunking.service';
 import { RagConversationService } from './rag-conversation.service';
+import {
+  reciprocalRankMerge,
+  rerankByLexicalOverlap,
+} from './rag-retrieval-hybrid';
 import type { RagChunkVectorRecord } from './rag-vector-store.service';
+import type { RagVectorHit } from './rag-vector-store.service';
 import { RagVectorStoreService } from './rag-vector-store.service';
 
 const RAG_CHAT_TOP_CHUNKS = 5;
+const RRF_K = 60;
+const LEXICAL_ARTICLE_CAP = 25;
+const SEMANTIC_POOL_MAX = 40;
+const LEXICAL_VECTOR_MAX = 24;
 
 @Injectable()
 export class RagService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
     private readonly gemini: GeminiService,
     private readonly chunking: RagChunkingService,
     private readonly vectors: RagVectorStoreService,
     private readonly conversations: RagConversationService,
+    private readonly lexicalArticles: RagLexicalArticlesService,
   ) {}
 
   async index(dto: RagIndexDto): Promise<{
@@ -37,6 +51,9 @@ export class RagService {
     }
     if (onlyPublished) {
       where.status = ArticleStatus.published;
+    }
+    if (dto.updatedAfter) {
+      where.updatedAt = { gte: new Date(dto.updatedAfter) };
     }
 
     const articles = await this.prisma.article.findMany({
@@ -112,7 +129,7 @@ export class RagService {
           }
         : undefined;
 
-    const hits = await this.vectors.search(qVec!, limit, filter);
+    const hits = await this.hybridRetrieve(dto.query, qVec!, limit, filter);
     return {
       results: hits.map((h) => ({
         articleId: h.articleId,
@@ -136,7 +153,12 @@ export class RagService {
     const [qVec] = await this.gemini.embedTexts([dto.question], {
       taskType: 'RETRIEVAL_QUERY',
     });
-    const hits = await this.vectors.search(qVec!, RAG_CHAT_TOP_CHUNKS);
+    const hits = await this.hybridRetrieve(
+      dto.question,
+      qVec!,
+      RAG_CHAT_TOP_CHUNKS,
+      undefined,
+    );
 
     const contextBlock = hits
       .map((h, i) => `[${i + 1}] (${h.articleTitle})\n${h.chunk}`)
@@ -193,5 +215,66 @@ export class RagService {
       conversationId,
       messages: this.conversations.getTurns(conversationId),
     };
+  }
+
+  private lexicalFilterFromVectorFilter(
+    filter?: RagVectorSearchFilter,
+  ): LexicalArticleFilter {
+    const f: LexicalArticleFilter = {};
+    if (filter?.articleStatus) {
+      f.articleStatus = filter.articleStatus as ArticleStatus;
+    }
+    if (filter?.categoryId) {
+      f.categoryId = filter.categoryId;
+    }
+    if (filter?.tags?.length) {
+      f.tagIds = filter.tags;
+    }
+    return f;
+  }
+
+  private rerankLexicalWeight(): number {
+    const raw = this.config.get<string>('RAG_RERANK_LEXICAL_WEIGHT');
+    const n = raw !== undefined && raw !== null ? Number.parseFloat(String(raw)) : 0.35;
+    if (!Number.isFinite(n) || n < 0) {
+      return 0.35;
+    }
+    return Math.min(n, 2);
+  }
+
+  private async hybridRetrieve(
+    query: string,
+    qVec: number[],
+    limit: number,
+    filter?: RagVectorSearchFilter,
+  ): Promise<RagVectorHit[]> {
+    const semanticCap = Math.min(limit * 5, SEMANTIC_POOL_MAX);
+    const semantic = await this.vectors.search(qVec, semanticCap, filter);
+
+    const lexFilter = this.lexicalFilterFromVectorFilter(filter);
+    const lexicalRows = await this.lexicalArticles.searchArticleIds(
+      query,
+      LEXICAL_ARTICLE_CAP,
+      lexFilter,
+    );
+    const lexicalIds = lexicalRows.map((r) => r.articleId);
+
+    const lexicalHits =
+      lexicalIds.length > 0
+        ? await this.vectors.search(
+            qVec,
+            Math.min(limit * 4, LEXICAL_VECTOR_MAX),
+            filter,
+            lexicalIds,
+          )
+        : [];
+
+    const merged = reciprocalRankMerge([semantic, lexicalHits], RRF_K);
+    return rerankByLexicalOverlap(
+      query,
+      merged,
+      limit,
+      this.rerankLexicalWeight(),
+    );
   }
 }
