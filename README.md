@@ -79,7 +79,7 @@ AI routes live under **`/ai`** ([Gemini REST](https://ai.google.dev/)). They exp
 
 ### Model
 
-Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback). For RAG embeddings use **`GEMINI_EMBEDDING_MODEL`** (default **`text-embedding-004`** in **`.env.example`**).
+Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback). For RAG embeddings use **`GEMINI_EMBEDDING_MODEL`** (default **`gemini-embedding-001`** in **`.env.example`**; the API uses **`output_dimensionality` 768** to match the Qdrant collection size).
 
 ### RAG vector ids (`RAG_CHUNK_POINT_NAMESPACE`)
 

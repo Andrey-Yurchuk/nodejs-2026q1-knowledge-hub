@@ -1,7 +1,5 @@
-export function embeddingVectorSizeFromModel(embeddingModel: string): number {
-  const m = embeddingModel.replace(/^models\//, '').trim().toLowerCase();
-  if (m === 'text-embedding-004') {
-    return 768;
-  }
-  return 768;
+export const GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY = 768;
+
+export function embeddingVectorSizeFromModel(_embeddingModel: string): number {
+  return GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY;
 }

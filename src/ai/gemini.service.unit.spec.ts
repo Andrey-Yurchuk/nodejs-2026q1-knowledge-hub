@@ -8,7 +8,7 @@ function makeConfig(
 ): ConfigService {
   const map: Record<string, string | undefined> = {
     GEMINI_API_KEY: 'test-key',
-    GEMINI_EMBEDDING_MODEL: 'text-embedding-004',
+    GEMINI_EMBEDDING_MODEL: 'gemini-embedding-001',
     ...overrides,
   };
   return {
@@ -59,14 +59,42 @@ describe('GeminiService', () => {
       ]);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toContain('text-embedding-004:batchEmbedContents');
+      expect(url).toContain('gemini-embedding-001:batchEmbedContents');
       expect(url).toContain('key=test-key');
       const body = JSON.parse(init.body as string) as {
-        requests: Array<{ model: string; task_type?: string }>;
+        requests: Array<{
+          model: string;
+          task_type?: string;
+          output_dimensionality?: number;
+        }>;
       };
       expect(body.requests).toHaveLength(2);
-      expect(body.requests[0].model).toBe('models/text-embedding-004');
+      expect(body.requests[0].model).toBe('models/gemini-embedding-001');
       expect(body.requests[0].task_type).toBe('RETRIEVAL_DOCUMENT');
+      expect(body.requests[0].output_dimensionality).toBe(768);
+    });
+
+    it('omits task_type for gemini-embedding-2', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          embeddings: [{ values: [0.1, 0.2] }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const service = new GeminiService(
+        makeConfig({ GEMINI_EMBEDDING_MODEL: 'gemini-embedding-2' }),
+      );
+      await service.embedTexts(['x'], { taskType: 'RETRIEVAL_DOCUMENT' });
+
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as {
+        requests: Array<{ task_type?: string; output_dimensionality?: number }>;
+      };
+      expect(body.requests[0].task_type).toBeUndefined();
+      expect(body.requests[0].output_dimensionality).toBe(768);
     });
 
     it('retries on 503 then succeeds', async () => {

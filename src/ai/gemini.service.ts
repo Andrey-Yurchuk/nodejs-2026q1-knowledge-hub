@@ -1,10 +1,11 @@
 import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppLoggerService } from '../common/logging/app-logger.service';
+import { GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY } from '../rag/embedding-vector-size';
 
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com';
 const DEFAULT_MODEL = 'gemini-2.5-flash';
-const DEFAULT_EMBEDDING_MODEL = 'text-embedding-004';
+const DEFAULT_EMBEDDING_MODEL = 'gemini-embedding-001';
 const MAX_RETRIES = 3;
 const HTTP_TIMEOUT_MS = 55_000;
 /** Gemini batch embed API limit per request */
@@ -296,12 +297,15 @@ export class GeminiService {
 
     for (let i = 0; i < normalized.length; i += EMBED_BATCH_MAX) {
       const slice = normalized.slice(i, i + EMBED_BATCH_MAX);
+      const supportsTaskType =
+        GeminiService.embeddingBatchSupportsTaskType(modelRaw);
       const requests = slice.map((text) => {
         const req: Record<string, unknown> = {
           model: modelResource,
           content: { parts: [{ text }] },
+          output_dimensionality: GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY,
         };
-        if (taskType) {
+        if (supportsTaskType && taskType) {
           req.task_type = taskType;
         }
         return req;
@@ -437,6 +441,11 @@ export class GeminiService {
       vectors.push(values);
     }
     return vectors;
+  }
+
+  private static embeddingBatchSupportsTaskType(modelRaw: string): boolean {
+    const id = modelRaw.replace(/^models\//, '').trim().toLowerCase();
+    return !id.startsWith('gemini-embedding-2');
   }
 
   private static mapJsonErrorThrowOrRetryNeeded(

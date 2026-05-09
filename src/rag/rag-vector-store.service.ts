@@ -44,7 +44,7 @@ export class RagVectorStoreService {
       'knowledge_hub_articles';
     const embedModel =
       this.config.get<string>('GEMINI_EMBEDDING_MODEL')?.trim() ??
-      'text-embedding-004';
+      'gemini-embedding-001';
     this.vectorSize = embeddingVectorSizeFromModel(embedModel);
     this.client = new QdrantClient({
       url,
