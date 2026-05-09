@@ -1,5 +1,6 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AppLoggerService } from '../common/logging/app-logger.service';
 
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com';
 const DEFAULT_MODEL = 'gemini-2.5-flash';
@@ -66,7 +67,21 @@ class GeminiRetryNeeded extends Error {
 
 @Injectable()
 export class GeminiService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly appLog?: AppLoggerService,
+  ) {}
+
+  private warnIntegration(message: string, err?: unknown): void {
+    const extra =
+      err instanceof Error
+        ? err.message
+        : err !== undefined && err !== null
+          ? String(err)
+          : '';
+    const text = extra ? `${message}: ${extra}` : message;
+    this.appLog?.warn(text, 'GeminiService');
+  }
 
   generateWithContents(
     userText: string,
@@ -152,6 +167,10 @@ export class GeminiService {
           continue;
         }
 
+        this.warnIntegration(
+          'Gemini generateContent unreachable after retries',
+          e,
+        );
         throw new HttpException(
           {
             statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -316,6 +335,10 @@ export class GeminiService {
             await this.delay(250 * 2 ** attempt);
             continue;
           }
+          this.warnIntegration(
+            'Gemini batchEmbedContents unreachable after retries',
+            e,
+          );
           throw new HttpException(
             {
               statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -327,6 +350,7 @@ export class GeminiService {
         }
       }
       if (!batch) {
+        this.warnIntegration('Gemini embedding: empty batch after retries');
         throw new HttpException(
           {
             statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -337,6 +361,7 @@ export class GeminiService {
         );
       }
       if (batch.length !== slice.length) {
+        this.warnIntegration('Gemini embedding: incomplete batch');
         throw new HttpException(
           {
             statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -376,6 +401,7 @@ export class GeminiService {
       if (res.status >= 500 && res.status !== 599) {
         throw new GeminiRetryNeeded();
       }
+      this.warnIntegration('Gemini embedding: unreadable JSON response');
       throw new HttpException(
         {
           statusCode: HttpStatus.SERVICE_UNAVAILABLE,

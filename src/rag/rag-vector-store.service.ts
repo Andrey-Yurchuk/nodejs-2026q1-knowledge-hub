@@ -1,11 +1,7 @@
-import {
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { QdrantClient } from '@qdrant/js-client-rest';
+import { AppLoggerService } from '../common/logging/app-logger.service';
 import { buildQdrantRagFilter, type RagVectorSearchFilter } from './build-qdrant-rag-filter';
 import { embeddingVectorSizeFromModel } from './embedding-vector-size';
 import { ragChunkPointId } from './rag-point-id';
@@ -31,13 +27,15 @@ export type RagVectorHit = {
 
 @Injectable()
 export class RagVectorStoreService {
-  private readonly logger = new Logger(RagVectorStoreService.name);
   private readonly client: QdrantClient;
   private readonly collection: string;
   private readonly vectorSize: number;
   private collectionReady = false;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly appLog: AppLoggerService,
+  ) {
     const url =
       this.config.get<string>('RAG_VECTOR_DB_URL')?.trim() ??
       'http://localhost:6333';
@@ -184,7 +182,7 @@ export class RagVectorStoreService {
         throw e;
       }
       const detail = e instanceof Error ? e.message : String(e);
-      this.logger.warn(`RAG vector store: ${detail}`);
+      this.appLog.warn(`RAG vector store: ${detail}`, 'RagVectorStore');
       throw new HttpException(
         {
           statusCode: HttpStatus.SERVICE_UNAVAILABLE,
