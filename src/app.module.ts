@@ -13,6 +13,7 @@ import { AiModule } from './ai/ai.module';
 import { CommentModule } from './comment/comment.module';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { RagModule } from './rag/rag.module';
 import { UserModule } from './user/user.module';
 
 @Module({
@@ -25,6 +26,7 @@ import { UserModule } from './user/user.module';
     ArticleModule,
     CommentModule,
     AiModule,
+    RagModule,
   ],
   controllers: [AppController],
   providers: [
