@@ -11,12 +11,13 @@ import { AuthModule } from './auth/auth.module';
 import { CategoryModule } from './category/category.module';
 import { AiModule } from './ai/ai.module';
 import { CommentModule } from './comment/comment.module';
+import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { UserModule } from './user/user.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     DatabaseModule,
     AuthModule,
     CategoryModule,

@@ -79,11 +79,11 @@ AI routes live under **`/ai`** ([Gemini REST](https://ai.google.dev/)). They exp
 
 ### Model
 
-Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback).
+Default **`GEMINI_MODEL`**: **`gemini-2.5-flash`** (**`.env.example`** and app fallback). For RAG embeddings use **`GEMINI_EMBEDDING_MODEL`** (default **`text-embedding-004`** in **`.env.example`**).
 
 ### Setup after clone (AI-related `.env`)
 
-After **`cp .env.example .env`**, fill at least **`GEMINI_API_KEY`**. Names and defaults match the assignment: **`GEMINI_API_BASE_URL`**, **`GEMINI_MODEL`**, **`AI_RATE_LIMIT_RPM`**, **`AI_CACHE_TTL_SEC`**. Configure DB (`DATABASE_URL`) as elsewhere in this README.
+After **`cp .env.example .env`**, fill at least **`GEMINI_API_KEY`**. Names and defaults include **`GEMINI_API_BASE_URL`**, **`GEMINI_MODEL`** (this repo defaults to **`gemini-2.5-flash`**), **`GEMINI_EMBEDDING_MODEL`**, **`AI_RATE_LIMIT_RPM`**, **`AI_CACHE_TTL_SEC`**, and **`RAG_*`** for the RAG layer. Configure DB (`DATABASE_URL`) as elsewhere in this README; for **`RAG_VECTOR_DB_URL`**, use **`http://vectordb:6333`** when the Nest app runs inside Compose, or **`http://localhost:<QDRANT_PUBLISH_PORT>`** when the app runs on the host and Qdrant is published from Docker.
 
 Run the stack (e.g. **`npm install`**, Postgres + **`npm run start:dev`** or **`docker compose up --build`**). Open **`http://localhost:4000/doc/`**, authorize, then invoke **`POST /ai/articles/{articleId}/summarize`** (etc.) — use an **`articleId`** from **`GET /article`**.
 
