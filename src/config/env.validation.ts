@@ -1,5 +1,8 @@
 const ALLOWED_VECTOR_PROVIDERS = new Set(['qdrant']);
 
+const UUID_NAMESPACE_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function parsePositiveInt(
   raw: unknown,
   fallback: number,
@@ -69,6 +72,15 @@ export function validateEnv(
     errors.push(
       `RAG_VECTOR_DB_PROVIDER must be one of: ${[...ALLOWED_VECTOR_PROVIDERS].join(', ')}`,
     );
+  }
+
+  const nsRaw = config.RAG_CHUNK_POINT_NAMESPACE;
+  if (nsRaw === undefined || nsRaw === null || String(nsRaw).trim() === '') {
+    errors.push(
+      'RAG_CHUNK_POINT_NAMESPACE is required (UUID v5 namespace for RAG point ids; see .env.example)',
+    );
+  } else if (!UUID_NAMESPACE_RE.test(String(nsRaw).trim())) {
+    errors.push('RAG_CHUNK_POINT_NAMESPACE must be a valid UUID (RFC)');
   }
 
   if (errors.length) {
